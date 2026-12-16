@@ -8,12 +8,32 @@
 
 {% if not items %}
   <div class="card"><p class="muted">{{ ui('sp_empty') }}</p></div>
+{% else %}
+<form id="dl-form" method="post" action="{{ url_for('saved_programmes_download', fmt='pdf') }}"></form>
+<div class="card" style="position:sticky;top:0;z-index:2">
+  <div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+    <input type="search" id="sp-search" placeholder="{{ ui('sp_search_ph') }}"
+           aria-label="{{ ui('search') }}" style="flex:1;min-width:220px;margin:0">
+    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+      <label class="chk" style="margin:0"><input type="checkbox" id="sp-all"> {{ ui('r_pick_all') }}</label>
+      <span class="muted small" id="sp-count"></span>
+      <button type="submit" form="dl-form" id="sp-pdf" disabled
+              formaction="{{ url_for('saved_programmes_download', fmt='pdf') }}">{{ ui('sp_dl_pdf') }}</button>
+      <button type="submit" form="dl-form" id="sp-docx" class="ghost" disabled
+              formaction="{{ url_for('saved_programmes_download', fmt='docx') }}">{{ ui('sp_dl_docx') }}</button>
+    </div>
+  </div>
+  <p class="muted small" id="sp-none" style="margin:8px 0 0" hidden>{{ ui('search_none') }}</p>
+</div>
 {% endif %}
 
 {% for item in items %}
-<div class="card">
+<div class="card sp-card">
   <div class="row" style="justify-content:space-between;align-items:center">
-    <h3>{{ item.row.title }}</h3>
+    <label class="chk" style="margin:0;align-items:center">
+      <input type="checkbox" class="sp-pick" name="ids" value="{{ item.row.id }}" form="dl-form">
+      <h3 style="margin:0">{{ item.row.title }}</h3>
+    </label>
     <form method="post" action="{{ url_for('saved_programme_delete', programme_id=item.row.id) }}"
           onsubmit="return confirm({{ ui('sp_delete_confirm')|tojson }})">
       <button type="submit" class="ghost">{{ ui('sp_delete') }}</button>
@@ -40,4 +60,94 @@
   </table>
 </div>
 {% endfor %}
+
+<script>
+// Search by programme title, description, film title or director (accents
+// ignored), and tick programmes to download their descriptions.
+(function () {
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.sp-card'));
+  var search = document.getElementById('sp-search');
+  if (!search) return;
+  var all = document.getElementById('sp-all');
+  var count = document.getElementById('sp-count');
+  var none = document.getElementById('sp-none');
+  var buttons = [document.getElementById('sp-pdf'), document.getElementById('sp-docx')];
+  var PICKED = {{ ui('sp_picked')|tojson }};
+  function fold(text) {
+    return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+  cards.forEach(function (c) { c.dataset.text = fold(c.textContent); });
+  function picks() { return document.querySelectorAll('.sp-pick:checked').length; }
+  function visible() { return cards.filter(function (c) { return !c.hidden; }); }
+  function update() {
+    var n = picks();
+    count.textContent = n ? PICKED.replace('{n}', n) : '';
+    buttons.forEach(function (b) { b.disabled = !n; });
+    var vis = visible();
+    all.checked = vis.length > 0 && vis.every(function (c) {
+      return c.querySelector('.sp-pick').checked; });
+  }
+  function filter() {
+    var words = fold(search.value).split(/\s+/).filter(Boolean);
+    cards.forEach(function (c) {
+      c.hidden = !words.every(function (w) { return c.dataset.text.indexOf(w) !== -1; });
+    });
+    none.hidden = visible().length > 0;
+    update();
+  }
+  search.addEventListener('input', filter);
+  all.addEventListener('change', function () {
+    // only the programmes the search left visible
+    visible().forEach(function (c) { c.querySelector('.sp-pick').checked = all.checked; });
+    update();
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target.classList && e.target.classList.contains('sp-pick')) update();
+  });
+
+  // Several programmes: one file each, one request each. A single ZIP of
+  // many PDFs can pass the 4.5 MB a Vercel function may send back.
+  var form = document.getElementById('dl-form');
+  var BUSY = {{ ui('sp_dl_busy')|tojson }}, FAIL = {{ ui('sp_dl_fail')|tojson }};
+  form.addEventListener('submit', function (e) {
+    var ids = Array.prototype.slice.call(document.querySelectorAll('.sp-pick:checked'))
+      .map(function (c) { return c.value; });
+    if (ids.length < 2 || !window.fetch) return;   // one: plain form post
+    e.preventDefault();
+    var action = (e.submitter && e.submitter.getAttribute('formaction')) || form.action;
+    buttons.forEach(function (b) { b.disabled = true; });
+    var done = 0, failed = 0;
+    function next() {
+      if (!ids.length) {
+        count.textContent = failed ? FAIL.replace('{n}', failed) : '';
+        update();
+        return;
+      }
+      var id = ids.shift();
+      count.textContent = BUSY.replace('{i}', done + 1).replace('{n}', done + ids.length + 1);
+      var body = new FormData();
+      body.append('ids', id);
+      fetch(action, {method: 'POST', body: body, credentials: 'same-origin'})
+        .then(function (r) {
+          var cd = r.headers.get('Content-Disposition') || '';
+          if (!r.ok || cd.indexOf('attachment') === -1) throw new Error(r.status);
+          var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+          var name = m ? decodeURIComponent(m[1]) : 'programme';
+          return r.blob().then(function (blob) {
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = name;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+          });
+        })
+        .catch(function () { failed++; })
+        .then(function () { done++; next(); });
+    }
+    next();
+  });
+  update();
+})();
+</script>
 {% endblock %}

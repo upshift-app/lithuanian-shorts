@@ -144,7 +144,10 @@
   {% if not entries %}
     <p class="muted small" style="margin:0">{{ ui('s_log_empty') }}</p>
   {% else %}
-  <table>
+  <input type="search" id="log-search" placeholder="{{ ui('s_search_ph') }}"
+         aria-label="{{ ui('search') }}" style="margin:0 0 10px">
+  <p class="muted small" id="log-none" style="margin:0 0 10px" hidden>{{ ui('search_none') }}</p>
+  <table id="log-table">
     <thead>
       <tr><th>{{ ui('th_date') }}</th><th>{{ ui('th_film') }}</th>
           <th>{{ ui('th_event') }}</th><th>{{ ui('th_venue') }}</th>
@@ -176,7 +179,7 @@
       {% endif %}
       {% for e in day.entries %}
       {% set s = e.row %}
-      <tr class="{{ 'day-child' if multi }}" {% if multi %}data-day="{{ loop_id }}" hidden{% endif %}>
+      <tr class="entry {{ 'day-child' if multi }}" data-date="{{ s.date_label }}" {% if multi %}data-day="{{ loop_id }}" hidden{% endif %}>
         <td>{% if not multi %}{{ s.date_label or '-' }}{% endif %}</td>
         <td>{{ ftitle(e.film) if e.film else s.film_title }}
           {% if not e.film %}<div class="muted small">{{ ui('r_no_films') }}</div>{% endif %}</td>
@@ -211,6 +214,46 @@
       Array.prototype.slice.call(rows).forEach(function (r) { r.hidden = !open; });
     });
   });
+})();
+
+// Search the log: film, event, programme, place or date, accents ignored.
+// While searching, matching screenings are shown even inside folded dates.
+(function () {
+  var search = document.getElementById('log-search');
+  if (!search) return;
+  var none = document.getElementById('log-none');
+  var entries = Array.prototype.slice.call(document.querySelectorAll('#log-table tr.entry'));
+  var heads = Array.prototype.slice.call(document.querySelectorAll('#log-table tr.day-head'));
+  function fold(text) {
+    return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+  entries.forEach(function (r) {
+    r.dataset.text = fold(r.dataset.date + ' ' + r.textContent);
+  });
+  function run() {
+    var words = fold(search.value).split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      // back to normal: folded dates closed unless the user opened them
+      heads.forEach(function (h) { h.hidden = false; });
+      entries.forEach(function (r) {
+        var day = r.dataset.day;
+        if (!day) { r.hidden = false; return; }
+        var head = document.querySelector('tr.day-head[data-toggle="' + day + '"]');
+        r.hidden = !(head && head.classList.contains('open'));
+      });
+      none.hidden = true;
+      return;
+    }
+    var shownDays = {}, any = false;
+    entries.forEach(function (r) {
+      var hit = words.every(function (w) { return r.dataset.text.indexOf(w) !== -1; });
+      r.hidden = !hit;
+      if (hit) { any = true; if (r.dataset.day) shownDays[r.dataset.day] = true; }
+    });
+    heads.forEach(function (h) { h.hidden = !shownDays[h.dataset.toggle]; });
+    none.hidden = any;
+  }
+  search.addEventListener('input', run);
 })();
 </script>
 
