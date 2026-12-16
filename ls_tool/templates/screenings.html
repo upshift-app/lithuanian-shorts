@@ -237,6 +237,17 @@
   var tbody = document.querySelector('#manual-table tbody');
   var built = null;
 
+  var cnt = document.getElementById('screenings');
+  function count() {
+    var c = cnt ? parseInt(cnt.value, 10) : 1;
+    return isNaN(c) || c < 1 ? 1 : c;
+  }
+  // same as screenings.discounted_revenue on the server
+  function discounted(f, c) {
+    if (c === 1) return f;
+    if (c === 2) return f + f * 0.6;
+    return f + f * (c - 1) * 0.7;
+  }
   function mode() {
     return document.querySelector('input[name=fee_mode]:checked').value;
   }
@@ -277,11 +288,11 @@
       var agency = FEES[kind.value] || 0;
       var n = PROGS[id] ? PROGS[id].films.length : 1;
       var x = parseFloat(fee.value);
-      var each = isNaN(x) ? '-' : Math.max(0, (x - agency) / n).toFixed(2);
+      var each = isNaN(x) ? '-' : Math.max(0, (discounted(x, count()) - agency) / n).toFixed(2);
       note.textContent = AUTO.replace('{agency}', agency.toFixed(2)).replace('{each}', each);
     }
   }
-  [pick, kind, fee].forEach(function (el) {
+  [pick, kind, fee].concat(cnt ? [cnt] : []).forEach(function (el) {
     el.addEventListener('change', refresh); el.addEventListener('input', refresh);
   });
   Array.prototype.slice.call(document.querySelectorAll('input[name=fee_mode]'))

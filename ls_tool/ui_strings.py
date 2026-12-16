@@ -166,8 +166,9 @@ STRINGS = {
         "r_empty_body": "Ataskaita sudaroma iš rodymų žurnalo. Įrašykite pirmąjį "
                         "rodymą - kur, kada, kiek seansų ir koks įkainis - ir "
                         "ataskaitą galėsite parengti iš karto.",
-        "r_fee_note": "Įkainį įrašote ranka kiekvienam rodymui, o pajamos "
-                      "apskaičiuojamos padauginus jį iš seansų skaičiaus.",
+        "r_fee_note": "Įkainį įrašote ranka vienam seansui. Kai seansų keli, "
+                      "taikoma nuolaida: 2 seansai = įkainis + 60 % įkainio; "
+                      "3 ir daugiau = įkainis + kiekvienas paskesnis po 70 % įkainio.",
         "r_name": "Ataskaitos pavadinimas",
         "r_recipient": "Kam skirta",
         "r_recipient_ph": "pvz. rež. vardas pavardė",
@@ -217,7 +218,7 @@ STRINGS = {
         "s_date": "Data",
         "s_count": "Seansų sk.",
         "s_fee": "Įkainis (EUR)",
-        "s_fee_hint": "Vieno seanso įkainis. Pajamos = įkainis × seansų sk. Pasirinkus išsaugotą programą, įkainis skiriamas visai programai ir po lygiai padalijamas filmams.",
+        "s_fee_hint": "Vieno seanso įkainis. Kai seansų keli, taikoma nuolaida: 2 seansai = įkainis + 60 %, 3 ir daugiau = įkainis + kiekvienas paskesnis po 70 %. Pasirinkus išsaugotą programą, įkainis skiriamas visai programai ir po lygiai padalijamas filmams.",
         "s_programme": "Programa",
         "s_notes": "Pastabos",
         "s_save": "Pridėti rodymą",
@@ -250,12 +251,12 @@ STRINGS = {
         "s_mode": "Skaičiavimas",
         "s_mode_auto": "Automatinis",
         "s_mode_manual": "Rankinis",
-        "s_prog_fee": "Programos pajamos (EUR)",
-        "s_prog_fee_hint": "Visos programos pajamos už šį rodymą (jau su nuolaidomis, jei rodymų keli). Nedauginama iš seansų skaičiaus.",
+        "s_prog_fee": "Programos įkainis už seansą (EUR)",
+        "s_prog_fee_hint": "Visos programos įkainis už vieną seansą. Kai seansų keli, nuolaida pritaikoma automatiškai (2 seansai = +60 %, 3 ir daugiau = kiekvienas paskesnis po 70 %).",
         "s_change_fees": "Keisti mokesčius nustatymuose.",
         "s_auto_note": "Agentūros mokestis {agency} EUR atimamas, kiekvienam filmui tenka {each} EUR.",
-        "s_manual_note": "Įrašykite kiekvieno filmo pajamas. Jei programos pajamų laukas tuščias, jis bus suma.",
-        "s_film_rev": "Filmui tenkančios pajamos (EUR)",
+        "s_manual_note": "Įrašykite kiekvieno filmo įkainį už vieną seansą; nuolaida už kelis seansus pritaikoma automatiškai. Jei programos įkainio laukas tuščias, jis bus suma.",
+        "s_film_rev": "Filmo įkainis už seansą (EUR)",
         "s_err_below_agency": "Programos pajamos mažesnės už agentūros mokestį ({fee} EUR).",
         "r_search": "Ieškoti filmo",
         "r_search_ph": "pavadinimas arba režisierius",
@@ -552,8 +553,9 @@ STRINGS = {
         "r_empty_body": "Reports are built from the screening log. Add the first "
                         "screening - where, when, how many shows and at what fee - "
                         "and the report is ready straight away.",
-        "r_fee_note": "You type the fee in by hand for each screening; the revenue "
-                      "is that fee multiplied by the number of shows.",
+        "r_fee_note": "You type in the fee for a single screening by hand. Repeat "
+                      "screenings are discounted: 2 screenings = fee + 60 % of the fee; "
+                      "3 or more = fee + 70 % of the fee for each one after the first.",
         "r_name": "Report title",
         "r_recipient": "Prepared for",
         "r_recipient_ph": "e.g. dir. name surname",
@@ -602,7 +604,7 @@ STRINGS = {
         "s_date": "Date",
         "s_count": "Screenings",
         "s_fee": "Fee (EUR)",
-        "s_fee_hint": "Fee for a single screening. Revenue = fee × screenings. For a saved programme, the fee is for the whole programme and is split evenly between its films.",
+        "s_fee_hint": "Fee for a single screening. Repeat screenings are discounted: 2 screenings = fee + 60 %, 3 or more = fee + 70 % for each one after the first. For a saved programme, the fee is for the whole programme and is split evenly between its films.",
         "s_programme": "Programme",
         "s_notes": "Notes",
         "s_save": "Add screening",
@@ -635,12 +637,12 @@ STRINGS = {
         "s_mode": "Calculation",
         "s_mode_auto": "Automatic",
         "s_mode_manual": "Manual",
-        "s_prog_fee": "Programme revenue (EUR)",
-        "s_prog_fee_hint": "The total revenue of this booking (already including any discount for several screenings). It is not multiplied by the number of screenings.",
+        "s_prog_fee": "Programme fee per screening (EUR)",
+        "s_prog_fee_hint": "The fee for one screening of the whole programme. The discount for several screenings is applied automatically (2 screenings = +60 %, 3 or more = 70 % for each one after the first).",
         "s_change_fees": "Change the fees in Settings.",
         "s_auto_note": "Agency fee {agency} EUR is deducted; each film gets {each} EUR.",
-        "s_manual_note": "Enter what each film earns. If programme revenue is left empty it becomes the sum.",
-        "s_film_rev": "Film revenue (EUR)",
+        "s_manual_note": "Enter each film's fee for a single screening; the discount for several screenings is applied automatically. If the programme fee is left empty it becomes the sum.",
+        "s_film_rev": "Film fee per screening (EUR)",
         "s_err_below_agency": "The programme revenue is lower than the agency fee ({fee} EUR).",
         "r_search": "Find a film",
         "r_search_ph": "title or director",

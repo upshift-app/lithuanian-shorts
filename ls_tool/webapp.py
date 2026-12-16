@@ -707,23 +707,28 @@ def create_app() -> Flask:
             manual = form.get("fee_mode") == "manual"
             film_revenues = []
             if is_programme and films_in and not errors:
+                # Fees typed here are per screening; the repeat-screening
+                # discount is applied once, here, and the result is stored
+                # as revenue_eur so it is never discounted again.
                 if manual:
                     for f in films_in:
                         part = _float(form.get(f"film_rev_{f.id}"), 0.0)
                         if part is None or part < 0:
                             errors.append(ui_string(lang, "s_err_fee"))
                             break
-                        film_revenues.append(part)
+                        film_revenues.append(scr.discounted_revenue(part, count))
                     if not errors and not fee:
-                        fee = round(sum(film_revenues), 2)
+                        fee = round(sum(_float(form.get(f"film_rev_{f.id}"), 0.0)
+                                        for f in films_in), 2)
                 else:
                     agency = _fees().get(kind, 0.0)
-                    if fee < agency:
+                    total = scr.discounted_revenue(fee, count)
+                    if total < agency:
                         errors.append(ui_string(lang, "s_err_below_agency",
                                                 fee=f"{agency:.2f}"))
                     else:
                         film_revenues = scr.split_programme_revenue(
-                            fee, agency, len(films_in))
+                            total, agency, len(films_in))
             raw_date = (form.get("date") or "").strip()
             date = _date(raw_date) if raw_date else None
             if raw_date and date is None:
@@ -743,10 +748,9 @@ def create_app() -> Flask:
                 actor = auth.current_user()["id"]
                 if is_programme:
                     # One row per film, so the per-film and per-director
-                    # reports stay right. fee_eur holds the programme revenue
-                    # and revenue_eur what the film earns of it. Not multiplied
-                    # by the number of screenings: that amount is agreed for
-                    # the whole booking.
+                    # reports stay right. fee_eur holds the programme fee per
+                    # screening and revenue_eur what the film earns of the
+                    # whole booking, discount and agency fee already applied.
                     for f, part in zip(films_in, film_revenues):
                         scr.append_screening(dict(
                             common, film_id=f.id, film_title=f.title,

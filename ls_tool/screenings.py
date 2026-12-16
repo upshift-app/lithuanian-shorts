@@ -72,11 +72,12 @@ class Screening:
 
     @property
     def revenue(self) -> float:
-        """Fee is per screening event as entered; multiplied by the count,
-        unless the revenue was fixed for the whole booking."""
+        """Fee is per screening as entered; repeat screenings are discounted
+        (see discounted_revenue), unless the revenue was fixed for the whole
+        booking when it was saved (programme rows)."""
         if self.revenue_eur is not None:
             return round(float(self.revenue_eur), 2)
-        return round(float(self.fee_eur or 0.0) * int(self.screenings or 1), 2)
+        return discounted_revenue(self.fee_eur, self.screenings)
 
     @property
     def date_label(self) -> str:
@@ -291,6 +292,28 @@ def append_screening(data: Dict, actor: Optional[str] = None) -> int:
 
 
 DEFAULT_FEES = {"commercial": 150.0, "non_commercial": 120.0}
+
+# Repeat-screening discount, as the agency charges it: the first screening at
+# the full fee, a second one at 60 %, and from three screenings on every one
+# after the first at 70 %.
+SECOND_SCREENING_RATE = 0.6
+LATER_SCREENINGS_RATE = 0.7
+
+
+def discounted_revenue(fee: float, screenings: int) -> float:
+    """Revenue of `screenings` screenings at `fee` EUR each, with the discount.
+
+    n = 1: fee;  n = 2: fee + fee * 0.6;  n >= 3: fee + fee * (n - 1) * 0.7
+    """
+    fee = float(fee or 0.0)
+    n = max(int(screenings or 1), 1)
+    if n == 1:
+        total = fee
+    elif n == 2:
+        total = fee + fee * SECOND_SCREENING_RATE
+    else:
+        total = fee + fee * (n - 1) * LATER_SCREENINGS_RATE
+    return round(total, 2)
 
 
 def split_programme_revenue(total: float, agency_fee: float, n: int) -> List[float]:
