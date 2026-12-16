@@ -351,8 +351,10 @@ def _film_flowable(n: int, film, lang: str, theme: Theme, st: dict,
 def programme_pdf(programme, path: Path, theme: Theme,
                   lang: Optional[str] = None, company: Optional[dict] = None,
                   alternates: Sequence = (), notes: bool = False,
-                  subtitle: Optional[str] = None) -> Path:
-    """``programme`` is one programme or a list of variants (a page run each)."""
+                  subtitle: Optional[str] = None, separate: bool = False) -> Path:
+    """``programme`` is one programme or a list of variants (a page run each).
+    With ``separate`` the list holds different programmes: each starts on a new
+    page under the letterhead, with its own title, description and rating."""
     progs = list(programme) if isinstance(programme, (list, tuple)) else [programme]
     req = progs[0].request
     lang = norm_lang(lang or req.lang)
@@ -361,18 +363,25 @@ def programme_pdf(programme, path: Path, theme: Theme,
     deadline = time.monotonic() + STILL_BUDGET
     heading = req.title or t(lang, "programme_title")
 
-    story: List = _header(theme, st, width, t(lang, "agency"),
-                          company_lines(company, lang, split_contact=True))
+    letterhead = lambda: _header(theme, st, width, t(lang, "agency"),
+                                 company_lines(company, lang, split_contact=True))
+    story: List = letterhead()
 
     for idx, prog in enumerate(progs, 1):
+        preq = prog.request if separate else req
         if idx > 1:
             story.append(PageBreak())
-        title_text = heading
-        if len(progs) > 1:
-            title_text = f"{heading} - {t(lang, 'variant', n=idx)}"
+            if separate:
+                story += letterhead()
+        if separate:
+            title_text = preq.title or t(lang, "programme_title")
+        else:
+            title_text = heading
+            if len(progs) > 1:
+                title_text = f"{heading} - {t(lang, 'variant', n=idx)}"
         story.append(Paragraph(_esc(title_text), st["title"]))
 
-        intro = subtitle or req.intro or req.occasion
+        intro = subtitle or preq.intro or preq.occasion
         if intro:
             for para in str(intro).splitlines():
                 if para.strip():
@@ -382,8 +391,8 @@ def programme_pdf(programme, path: Path, theme: Theme,
         facts = [(t(lang, "duration_label").rstrip(":"),
                   f"{int(round(prog.total_minutes))} {t(lang, 'minute')}."),
                  (t(lang, "films_in_programme").rstrip(":"), str(len(prog.films)))]
-        if req.rating:
-            facts.append(("", req.rating))
+        if preq.rating:
+            facts.append(("", preq.rating))
         strip = Table([[Paragraph(_esc(k.upper()), st["label"]) if k else ""
                         for k, _ in facts],
                        [Paragraph(_esc(v), st["cellb"]) for _, v in facts]],

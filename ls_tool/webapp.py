@@ -11,7 +11,6 @@ import datetime as _dt
 import os
 import re
 import uuid
-import zipfile
 from typing import Dict, Optional
 from urllib.parse import urlparse
 
@@ -33,6 +32,8 @@ from .programme import MAX_PROPOSALS, Programme, ProgrammeRequest, generate
 # "generate" and "download" clicks goes through the database, because on Vercel
 # the two requests can be served by different instances.
 SESSION_DAYS = 14
+# Vercel functions cannot return a body over 4.5 MB; keep a margin for headers.
+MAX_DOWNLOAD_BYTES = int(4.3 * 1024 * 1024)
 
 # Scheduled sync: how many changed film pages one run fetches, and how many at
 # a time. Measured against the live site: ~0.37s per film at 6 workers, so 40
@@ -663,18 +664,19 @@ def create_app() -> Flask:
             films = [f for f in (cat.by_id(i) for i in row.get("film_ids") or [])
                      if f]
             items.append({"row": row, "films": films})
-        return render_template("saved_programmes.html", items=items, catalog=cat)
+        return render_template("saved_programmes.html", items=items, catalog=cat,
+                               msg=request.args.get("msg"))
 
     @app.route("/programmes/saved/download.<fmt>", methods=["POST"])
     def saved_programmes_download(fmt):
-        """The descriptions of the ticked saved programmes, in the same design
-        as a generated programme. One file for one programme, a ZIP with one
-        file each for several."""
+        """The descriptions of the ticked saved programmes in one file, in the
+        same design as a generated programme, each from a new page."""
         if fmt not in ("docx", "pdf"):
             abort(404)
         cat = catalog()
+        lang = norm_lang(request.form.get("lang") or ui_lang())
         ids = [i for i in (_int(v) for v in request.form.getlist("ids")) if i]
-        files = []
+        progs = []
         for pid in ids:
             row = store.saved_programme_get(pid)
             if not row:
@@ -683,38 +685,28 @@ def create_app() -> Flask:
                      if f]
             if not films:
                 continue
-            lang = norm_lang(row.get("lang") or ui_lang())
-            # a saved programme has no search limits: nothing to warn about
             req = ProgrammeRequest(title=row.get("title") or "", intro=row.get("intro"),
                                    lang=lang, min_films=1, max_films=len(films),
                                    min_minutes=0, max_minutes=10 ** 6)
-            prog = Programme(films=films, score=0.0, breakdown={}, request=req)
-            name = _download_name(req.title or "programme", None, fmt, lang)
-            path = OUTPUT_DIR / name
-            if fmt == "docx":
-                export_docx.programme_docx([prog], path=path, lang=lang,
-                                           company=_company())
-            else:
-                export_pdf.programme_pdf([prog], path=path, lang=lang,
-                                         notes=False, company=_company())
-            files.append((name, path))
-        if not files:
-            return redirect(url_for("saved_programmes"))
-        if len(files) == 1:
-            name, path = files[0]
-            return send_file(str(path), as_attachment=True, download_name=name)
-        zip_name = f"{_dt.date.today():%Y%m%d}-programmes-{fmt}.zip"
-        zip_path = OUTPUT_DIR / zip_name
-        seen = set()
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            for name, path in files:
-                arc, n = name, 2
-                while arc in seen:   # two programmes with the same title
-                    stem, ext = os.path.splitext(name)
-                    arc, n = f"{stem}-{n}{ext}", n + 1
-                seen.add(arc)
-                zf.write(path, arc)
-        return send_file(str(zip_path), as_attachment=True, download_name=zip_name)
+            progs.append(Programme(films=films, score=0.0, breakdown={}, request=req))
+        if not progs:
+            return redirect(url_for("saved_programmes", msg="dl_none"))
+
+        export_pdf.prefetch_stills([f for p in progs for f in p.films])
+        title = progs[0].request.title if len(progs) == 1 else (
+            ui_string(lang, "sp_dl_file"))
+        name = _download_name(title or "programme", None, fmt, lang)
+        path = OUTPUT_DIR / name
+        if fmt == "docx":
+            export_docx.programme_docx(progs, path=path, lang=lang,
+                                       company=_company(), separate=True)
+        else:
+            export_pdf.programme_pdf(progs, path=path, lang=lang, notes=False,
+                                     company=_company(), separate=True)
+        # Vercel cannot send a response over 4.5 MB
+        if path.stat().st_size > MAX_DOWNLOAD_BYTES:
+            return redirect(url_for("saved_programmes", msg="dl_too_big"))
+        return send_file(str(path), as_attachment=True, download_name=name)
 
     @app.route("/programmes/saved/<int:programme_id>/delete", methods=["POST"])
     def saved_programme_delete(programme_id):

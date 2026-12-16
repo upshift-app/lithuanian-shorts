@@ -6,29 +6,41 @@
 <h1>{{ ui('sp_title') }}</h1>
 <p class="lede">{{ ui('sp_lede') }}</p>
 
+{% if msg in ('dl_none', 'dl_too_big') %}
+  <div class="card" id="sp-msg-server"><p style="margin:0">{{ ui('sp_' + msg) }}</p></div>
+{% endif %}
+
 {% if not items %}
   <div class="card"><p class="muted">{{ ui('sp_empty') }}</p></div>
 {% else %}
 <form id="dl-form" method="post" action="{{ url_for('saved_programmes_download', fmt='pdf') }}"></form>
 <div class="card" style="position:sticky;top:0;z-index:2">
-  <div class="row" style="justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+  <div class="row" style="gap:8px;align-items:center">
     <input type="search" id="sp-search" placeholder="{{ ui('sp_search_ph') }}"
            aria-label="{{ ui('search') }}" style="flex:1;min-width:220px;margin:0">
-    <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
-      <label class="chk" style="margin:0"><input type="checkbox" id="sp-all"> {{ ui('r_pick_all') }}</label>
-      <span class="muted small" id="sp-count"></span>
-      <button type="submit" form="dl-form" id="sp-pdf" disabled
-              formaction="{{ url_for('saved_programmes_download', fmt='pdf') }}">{{ ui('sp_dl_pdf') }}</button>
-      <button type="submit" form="dl-form" id="sp-docx" class="ghost" disabled
-              formaction="{{ url_for('saved_programmes_download', fmt='docx') }}">{{ ui('sp_dl_docx') }}</button>
-    </div>
+    <button type="button" id="sp-clear" class="ghost" hidden>{{ ui('search_clear') }}</button>
   </div>
   <p class="muted small" id="sp-none" style="margin:8px 0 0" hidden>{{ ui('search_none') }}</p>
+  <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px">
+    <label class="chk" style="margin:0"><input type="checkbox" id="sp-all"> {{ ui('r_pick_all') }}</label>
+    <span class="small" id="sp-count"></span>
+    <span style="flex:1"></span>
+    <label class="small" for="sp-lang" style="margin:0">{{ ui('sp_dl_lang') }}</label>
+    <select id="sp-lang" name="lang" form="dl-form" style="width:auto;margin:0">
+      <option value="lt" {{ 'selected' if ui_lang == 'lt' }}>LT</option>
+      <option value="en" {{ 'selected' if ui_lang == 'en' }}>EN</option>
+    </select>
+    <button type="submit" form="dl-form" id="sp-pdf" disabled
+            formaction="{{ url_for('saved_programmes_download', fmt='pdf') }}">{{ ui('sp_dl_pdf') }}</button>
+    <button type="submit" form="dl-form" id="sp-docx" disabled
+            formaction="{{ url_for('saved_programmes_download', fmt='docx') }}">{{ ui('sp_dl_docx') }}</button>
+  </div>
+  <p class="small" id="sp-msg" style="margin:8px 0 0" hidden></p>
 </div>
 {% endif %}
 
 {% for item in items %}
-<div class="card sp-card">
+<div class="card sp-card" data-search="{{ item.row.title }} {% for f in item.films %}{{ f.title }} {{ f.title_en or '' }} {% endfor %}">
   <div class="row" style="justify-content:space-between;align-items:center">
     <label class="chk" style="margin:0;align-items:center">
       <input type="checkbox" class="sp-pick" name="ids" value="{{ item.row.id }}" form="dl-form">
@@ -62,27 +74,40 @@
 {% endfor %}
 
 <script>
-// Search by programme title, description, film title or director (accents
-// ignored), and tick programmes to download their descriptions.
+// Search by programme name and film titles (case and Lithuanian letters
+// ignored), and tick programmes to download their descriptions in one file.
 (function () {
   var cards = Array.prototype.slice.call(document.querySelectorAll('.sp-card'));
   var search = document.getElementById('sp-search');
   if (!search) return;
+  var clear = document.getElementById('sp-clear');
   var all = document.getElementById('sp-all');
   var count = document.getElementById('sp-count');
   var none = document.getElementById('sp-none');
+  var msg = document.getElementById('sp-msg');
+  var form = document.getElementById('dl-form');
   var buttons = [document.getElementById('sp-pdf'), document.getElementById('sp-docx')];
-  var PICKED = {{ ui('sp_picked')|tojson }};
+  var T = {
+    picked: {{ ui('sp_picked')|tojson }},
+    hidden: {{ ui('sp_picked_hidden')|tojson }},
+    busy: {{ ui('sp_dl_busy')|tojson }},
+    fail: {{ ui('sp_dl_fail')|tojson }},
+    dl_none: {{ ui('sp_dl_none')|tojson }},
+    dl_too_big: {{ ui('sp_dl_too_big')|tojson }}
+  };
   function fold(text) {
     return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
-  cards.forEach(function (c) { c.dataset.text = fold(c.textContent); });
-  function picks() { return document.querySelectorAll('.sp-pick:checked').length; }
+  cards.forEach(function (c) { c.dataset.text = fold(c.dataset.search); });
   function visible() { return cards.filter(function (c) { return !c.hidden; }); }
+  function say(text) { msg.textContent = text || ''; msg.hidden = !text; }
   function update() {
-    var n = picks();
-    count.textContent = n ? PICKED.replace('{n}', n) : '';
-    buttons.forEach(function (b) { b.disabled = !n; });
+    var picked = cards.filter(function (c) { return c.querySelector('.sp-pick').checked; });
+    var hiddenPicked = picked.filter(function (c) { return c.hidden; }).length;
+    // selections survive a search; the count says how many the search hides
+    count.textContent = !picked.length ? '' : T.picked.replace('{n}', picked.length)
+      + (hiddenPicked ? ' ' + T.hidden.replace('{n}', hiddenPicked) : '');
+    buttons.forEach(function (b) { b.disabled = !picked.length; });
     var vis = visible();
     all.checked = vis.length > 0 && vis.every(function (c) {
       return c.querySelector('.sp-pick').checked; });
@@ -93,9 +118,14 @@
       c.hidden = !words.every(function (w) { return c.dataset.text.indexOf(w) !== -1; });
     });
     none.hidden = visible().length > 0;
+    clear.hidden = !search.value;
     update();
   }
   search.addEventListener('input', filter);
+  search.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { search.value = ''; filter(); }
+  });
+  clear.addEventListener('click', function () { search.value = ''; filter(); search.focus(); });
   all.addEventListener('change', function () {
     // only the programmes the search left visible
     visible().forEach(function (c) { c.querySelector('.sp-pick').checked = all.checked; });
@@ -105,47 +135,36 @@
     if (e.target.classList && e.target.classList.contains('sp-pick')) update();
   });
 
-  // Several programmes: one file each, one request each. A single ZIP of
-  // many PDFs can pass the 4.5 MB a Vercel function may send back.
-  var form = document.getElementById('dl-form');
-  var BUSY = {{ ui('sp_dl_busy')|tojson }}, FAIL = {{ ui('sp_dl_fail')|tojson }};
+  // One request for all ticked programmes; fetched so the page can say it is
+  // working and show the reason when there is no file.
   form.addEventListener('submit', function (e) {
-    var ids = Array.prototype.slice.call(document.querySelectorAll('.sp-pick:checked'))
-      .map(function (c) { return c.value; });
-    if (ids.length < 2 || !window.fetch) return;   // one: plain form post
+    if (!window.fetch) return;
     e.preventDefault();
     var action = (e.submitter && e.submitter.getAttribute('formaction')) || form.action;
+    var body = new FormData(form);
     buttons.forEach(function (b) { b.disabled = true; });
-    var done = 0, failed = 0;
-    function next() {
-      if (!ids.length) {
-        count.textContent = failed ? FAIL.replace('{n}', failed) : '';
-        update();
-        return;
-      }
-      var id = ids.shift();
-      count.textContent = BUSY.replace('{i}', done + 1).replace('{n}', done + ids.length + 1);
-      var body = new FormData();
-      body.append('ids', id);
-      fetch(action, {method: 'POST', body: body, credentials: 'same-origin'})
-        .then(function (r) {
-          var cd = r.headers.get('Content-Disposition') || '';
-          if (!r.ok || cd.indexOf('attachment') === -1) throw new Error(r.status);
-          var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-          var name = m ? decodeURIComponent(m[1]) : 'programme';
-          return r.blob().then(function (blob) {
-            var a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = name;
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-          });
-        })
-        .catch(function () { failed++; })
-        .then(function () { done++; next(); });
-    }
-    next();
+    say(T.busy);
+    fetch(action, {method: 'POST', body: body, credentials: 'same-origin'})
+      .then(function (r) {
+        var cd = r.headers.get('Content-Disposition') || '';
+        if (cd.indexOf('attachment') === -1) {
+          var m = /[?&]msg=(\w+)/.exec(r.url || '');
+          throw new Error(m && T[m[1]] ? T[m[1]] : T.fail);
+        }
+        var f = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+        var name = f ? decodeURIComponent(f[1]) : 'programmes';
+        return r.blob().then(function (blob) {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+          say('');
+        });
+      })
+      .catch(function (err) { say(err && err.message ? err.message : T.fail); })
+      .then(update);
   });
   update();
 })();

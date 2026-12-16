@@ -97,6 +97,7 @@ STILL_MAX_BYTES = 4 * 1024 * 1024
 # serverless request, so downloading gives up once the budget is spent.
 STILL_TIMEOUT = 4
 STILL_BUDGET = 20
+STILL_MAX_PX = 800
 _STILL_CACHE: Dict[str, Optional[bytes]] = {}
 
 
@@ -133,6 +134,26 @@ def _still_bytes(url: str) -> Optional[bytes]:
         data = None
     _STILL_CACHE[url] = data
     return data
+
+
+def prefetch_stills(films, workers: int = 8, budget: float = STILL_BUDGET) -> None:
+    """Download the stills of many films side by side into the cache, so a
+    document with several programmes is not limited by one-at-a-time fetches.
+    Whatever is not in by the end of the budget prints without a still."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    urls = []
+    for film in films:
+        url = getattr(film, "image", None)
+        if url and str(url).startswith(("http://", "https://")) \
+                and str(url) not in _STILL_CACHE and str(url) not in urls:
+            urls.append(str(url))
+    if not urls:
+        return
+    pool = ThreadPoolExecutor(max_workers=workers)
+    try:
+        wait([pool.submit(_still_bytes, u) for u in urls], timeout=budget)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _still(film, deadline: Optional[float] = None) -> Optional[Image]:
@@ -176,6 +197,13 @@ def _cropped(data: bytes) -> io.BytesIO:
         top = (height - keep) // 2
         img = img.crop((0, top, width, top + keep))
 
+    # A still prints about 50 mm wide: 800 px is still ~400 dpi there, and
+    # full-size photos would make a multi-programme file too big to download
+    # from a serverless function.
+    if img.size[0] > STILL_MAX_PX:
+        img = img.resize((STILL_MAX_PX, int(round(img.size[1] * STILL_MAX_PX
+                                                   / float(img.size[0])))),
+                         PILImage.LANCZOS)
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=88)
     out.seek(0)
@@ -508,10 +536,13 @@ def report_pdf_classic(reports: Sequence[FilmReport], path: Optional[Path] = Non
 def programme_pdf(proposals: Sequence[Programme], alternates=(),
                   path: Optional[Path] = None, subtitle: Optional[str] = None,
                   lang: Optional[str] = None, notes: bool = True,
-                  film_gap: float = 18, company: Optional[dict] = None) -> Path:
+                  film_gap: float = 18, company: Optional[dict] = None,
+                  separate: bool = False) -> Path:
     """The programme PDF in the agency's design: plain cards, navy accent,
     company details at the right edge of the header. ``film_gap`` is kept for
-    callers of the classic layout and is ignored."""
+    callers of the classic layout and is ignored. ``separate``: the
+    programmes are different programmes (each with its own title and
+    description, each from a new page), not variants of one request."""
     from .pdf_designs import THEMES, programme_pdf as render
     req = proposals[0].request if proposals else None
     lang = norm_lang(lang or (req.lang if req else DEFAULT_LANG))
@@ -519,7 +550,7 @@ def programme_pdf(proposals: Sequence[Programme], alternates=(),
     path = Path(path) if path else OUTPUT_DIR / _default_name(heading, "pdf", lang)
     return render(list(proposals), path, THEMES["brand"], lang=lang,
                   company=company, alternates=alternates, notes=notes,
-                  subtitle=subtitle)
+                  subtitle=subtitle, separate=separate)
 
 
 def report_pdf(reports: Sequence[FilmReport], path: Optional[Path] = None,

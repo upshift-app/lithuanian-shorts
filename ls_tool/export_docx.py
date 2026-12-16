@@ -268,7 +268,11 @@ def _film_card(doc, n: int, film, lang: str, deadline: float) -> None:
 def programme_docx(proposals: Sequence[Programme], alternates=(),
                    path: Optional[Path] = None, subtitle: Optional[str] = None,
                    lang: Optional[str] = None,
-                   company: Optional[dict] = None) -> Path:
+                   company: Optional[dict] = None,
+                   separate: bool = False) -> Path:
+    """``separate``: different programmes rather than variants of one; each
+    starts on a new page under the letterhead with its own title and
+    description, and no curatorial notes are printed."""
     req = proposals[0].request if proposals else None
     lang = norm_lang(lang or (req.lang if req else DEFAULT_LANG))
 
@@ -280,13 +284,19 @@ def programme_docx(proposals: Sequence[Programme], alternates=(),
     _header(doc, t(lang, "agency"), company, lang)
 
     for idx, prog in enumerate(proposals, 1):
+        preq = prog.request if separate else req
         if idx > 1:
             doc.add_page_break()
-        title = heading if len(proposals) == 1 \
-            else f"{heading} - {t(lang, 'variant', n=idx)}"
+            if separate:
+                _header(doc, t(lang, "agency"), company, lang)
+        if separate:
+            title = preq.title or t(lang, "programme_title")
+        else:
+            title = heading if len(proposals) == 1 \
+                else f"{heading} - {t(lang, 'variant', n=idx)}"
         _para(doc, title, size=24, bold=True, space_after=6)
 
-        intro = subtitle or (req.intro if req else None) or (req.occasion if req else None)
+        intro = subtitle or (preq.intro if preq else None) or (preq.occasion if preq else None)
         if intro:
             for para in str(intro).splitlines():
                 if para.strip():
@@ -296,8 +306,8 @@ def programme_docx(proposals: Sequence[Programme], alternates=(),
         facts = [(t(lang, "duration_label").rstrip(":"),
                   f"{int(round(prog.total_minutes))} {t(lang, 'minute')}."),
                  (t(lang, "films_in_programme").rstrip(":"), str(len(prog.films)))]
-        if req and req.rating:
-            facts.append(("", req.rating))
+        if preq and preq.rating:
+            facts.append(("", preq.rating))
         _strip(doc, facts, shaded=False)
         _spacer(doc, 14)
 
@@ -306,7 +316,7 @@ def programme_docx(proposals: Sequence[Programme], alternates=(),
                 _spacer(doc, 14)
             _film_card(doc, n, film, lang, deadline)
 
-        warnings = prog.warnings(lang)
+        warnings = [] if separate else prog.warnings(lang)
         if warnings:
             _spacer(doc, 14)
             _para(doc, t(lang, "notes").upper(), size=7.5, bold=True,

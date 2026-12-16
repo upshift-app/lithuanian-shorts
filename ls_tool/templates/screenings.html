@@ -144,8 +144,11 @@
   {% if not entries %}
     <p class="muted small" style="margin:0">{{ ui('s_log_empty') }}</p>
   {% else %}
-  <input type="search" id="log-search" placeholder="{{ ui('s_search_ph') }}"
-         aria-label="{{ ui('search') }}" style="margin:0 0 10px">
+  <div class="row" style="gap:8px;align-items:center;margin:0 0 10px">
+    <input type="search" id="log-search" placeholder="{{ ui('s_search_ph') }}"
+           aria-label="{{ ui('search') }}" style="flex:1;margin:0">
+    <button type="button" id="log-clear" hidden>{{ ui('search_clear') }}</button>
+  </div>
   <p class="muted small" id="log-none" style="margin:0 0 10px" hidden>{{ ui('search_none') }}</p>
   <table id="log-table">
     <thead>
@@ -179,7 +182,7 @@
       {% endif %}
       {% for e in day.entries %}
       {% set s = e.row %}
-      <tr class="entry {{ 'day-child' if multi }}" data-date="{{ s.date_label }}" {% if multi %}data-day="{{ loop_id }}" hidden{% endif %}>
+      <tr class="entry {{ 'day-child' if multi }}" data-search="{{ s.film_title or '' }} {% if e.film %}{{ e.film.title }} {{ e.film.title_en or '' }}{% endif %} {{ s.programme or '' }} {{ s.event or '' }} {{ s.venue or '' }} {{ s.city or '' }} {{ s.country or '' }} {{ s.date_label }}" {% if multi %}data-day="{{ loop_id }}" hidden{% endif %}>
         <td>{% if not multi %}{{ s.date_label or '-' }}{% endif %}</td>
         <td>{{ ftitle(e.film) if e.film else s.film_title }}
           {% if not e.film %}<div class="muted small">{{ ui('r_no_films') }}</div>{% endif %}</td>
@@ -216,7 +219,8 @@
   });
 })();
 
-// Search the log: film, event, programme, place or date, accents ignored.
+// Search the log: film, programme, event, venue, city, country or date;
+// case and Lithuanian letters ignored.
 // While searching, matching screenings are shown even inside folded dates.
 (function () {
   var search = document.getElementById('log-search');
@@ -228,7 +232,7 @@
     return String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   }
   entries.forEach(function (r) {
-    r.dataset.text = fold(r.dataset.date + ' ' + r.textContent);
+    r.dataset.text = fold(r.dataset.search);
   });
   function run() {
     var words = fold(search.value).split(/\s+/).filter(Boolean);
@@ -253,7 +257,13 @@
     heads.forEach(function (h) { h.hidden = !shownDays[h.dataset.toggle]; });
     none.hidden = any;
   }
-  search.addEventListener('input', run);
+  var clear = document.getElementById('log-clear');
+  function changed() { clear.hidden = !search.value; run(); }
+  search.addEventListener('input', changed);
+  search.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { search.value = ''; changed(); }
+  });
+  clear.addEventListener('click', function () { search.value = ''; changed(); search.focus(); });
 })();
 </script>
 
